@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>高中物理试题分类系统</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+</head>
+<body>
+  <!-- 登录层 -->
+  <div id="loginLayer" class="login-layer">
+    <div class="login-box">
+      <h1 class="login-title">高中物理试题分类系统</h1>
+      <p class="login-desc">登录后使用</p>
+      <form id="loginForm" class="login-form">
+        <div class="form-group">
+          <label>账号</label>
+          <input type="text" id="loginUser" placeholder="请输入账号" autocomplete="username" required>
+        </div>
+        <div class="form-group">
+          <label>密码</label>
+          <input type="password" id="loginPass" placeholder="请输入密码" autocomplete="current-password" required>
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">登录</button>
+      </form>
+      <p class="login-hint">默认账号：admin / 123456</p>
+      <p class="login-author">董兴习｜合肥一六八中学　许琴｜华东师范大学</p>
+    </div>
+  </div>
+
+  <!-- 主应用（登录后显示） -->
+  <div id="appLayer" class="app-layer" hidden>
+    <header class="topbar">
+      <div class="topbar-left">
+        <span class="topbar-icon" aria-hidden="true">&#9881;</span>
+        <h1 class="topbar-title">物理试题库</h1>
+      </div>
+      <nav class="topbar-nav">
+        <a href="#" class="topbar-link active" data-view="list"><span class="topbar-link-icon">&#9776;</span> 试题列表</a>
+        <a href="#" class="topbar-link" id="topbarAdd" data-view="add"><span class="topbar-link-icon">+</span> 添加试题</a>
+        <a href="#" class="topbar-link" data-view="basket"><span class="topbar-link-icon">&#128722;</span> 试卷篮 <span id="basketCount" class="nav-badge">0</span></a>
+        <a href="#" class="topbar-link" data-view="word">从 Word 粘贴</a>
+      </nav>
+      <div class="topbar-right">
+        <div class="topbar-search-wrap">
+          <span class="topbar-search-icon" aria-hidden="true">&#128269;</span>
+          <input type="text" id="searchInput" class="search-input" placeholder="搜索...">
+        </div>
+        <span id="userName" class="user-name">当前: admin</span>
+        <button type="button" class="btn btn-sm" id="btnLogout">退出</button>
+      </div>
+    </header>
+
+    <div class="app-body">
+      <aside class="sidebar">
+        <div class="sidebar-filter-title">&#9660; 筛选</div>
+        <div class="sidebar-filters">
+          <div class="knowledge-category-group" aria-label="知识点分类">
+            <div class="knowledge-category-title">知识点分类</div>
+            <div class="filter-block knowledge-category-level">
+              <label class="filter-block-title">一级</label>
+              <select id="sidebarCategoryL1" class="sidebar-select"><option value="">全部分类</option></select>
+            </div>
+            <div class="filter-block knowledge-category-level">
+              <label class="filter-block-title">二级</label>
+              <select id="sidebarCategoryL2" class="sidebar-select"><option value="">全部分类</option></select>
+            </div>
+            <div class="filter-block knowledge-category-level">
+              <label class="filter-block-title">三级</label>
+              <select id="sidebarCategoryL3" class="sidebar-select"><option value="">全部分类</option></select>
+            </div>
+            <div class="filter-block knowledge-category-level">
+              <label class="filter-block-title">四级</label>
+              <select id="sidebarCategoryL4" class="sidebar-select"><option value="">全部分类</option></select>
+            </div>
+          </div>
+          <div class="filter-block">
+            <label class="filter-block-title">题型</label>
+            <select id="sidebarType" class="sidebar-select"><option value="">全部题型</option></select>
+          </div>
+          <div class="filter-block">
+            <label class="filter-block-title">难度</label>
+            <select id="sidebarDifficulty" class="sidebar-select"><option value="">全部难度</option></select>
+          </div>
+          <button type="button" class="btn btn-secondary btn-block btn-sm" id="btnResetFilter">重置</button>
+          <button type="button" class="btn btn-secondary btn-block btn-sm" id="btnManageCategories">管理知识点分类</button>
+        </div>
+        <div class="sidebar-data-file">
+          <div class="sidebar-filter-title">&#128193; 题目库文件</div>
+          <p class="sidebar-data-hint">存到电脑本地文件，不占浏览器空间</p>
+          <button type="button" class="btn btn-secondary btn-block btn-sm" id="btnOpenFile">打开题目库</button>
+          <button type="button" class="btn btn-secondary btn-block btn-sm" id="btnSaveFileAs">另存为</button>
+          <button type="button" class="btn btn-secondary btn-block btn-sm" id="btnExportFile">导出 JSON</button>
+          <input type="file" id="inputImportFile" accept=".json,application/json" style="display:none">
+          <button type="button" class="btn btn-secondary btn-block btn-sm" id="btnImportFile">导入 JSON</button>
+          <p id="dataFileStatus" class="data-file-status"></p>
+        </div>
+      </aside>
+      <main class="main-content">
+        <!-- 试题列表视图 -->
+        <section id="viewList" class="view view-active">
+        <div class="toolbar list-toolbar">
+          <div class="list-toolbar-row-1"><span id="resultCount" class="result-count">共 0 题</span></div>
+          <div class="toolbar-filters">
+            <label>分类 <select id="filterCategoryLegacy" class="filter-select"><option value="">全部分类</option></select></label>
+            <label>题型 <select id="filterType" class="filter-select"><option value="">全部题型</option></select></label>
+            <label>难度 <select id="filterDifficulty" class="filter-select"><option value="">全部难度</option></label>
+          </div>
+          <div class="list-toolbar-row-2 toolbar-actions toolbar-actions-right" id="listToolbarActions">
+            <label class="checkbox-wrap"><input type="checkbox" id="checkAll"> 全选</label>
+            <button type="button" class="btn btn-primary btn-sm" id="btnAddToBasket"><span class="btn-icon">&#128722;</span> 加入试题篮</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btnBatchDelete">批量删除</button>
+            <span class="view-toggle-label">显示：</span>
+            <div class="view-toggle">
+              <button type="button" class="view-toggle-btn active" id="btnViewGrid" title="网格" aria-label="网格"><span class="view-toggle-icon">&#9634;</span>网格</button>
+              <button type="button" class="view-toggle-btn" id="btnViewList" title="列表" aria-label="列表"><span class="view-toggle-icon">&#8801;</span>列表</button>
+            </div>
+          </div>
+        </div>
+        <div id="listContent" class="list-content">
+          <div id="questionList" class="question-list view-mode-grid"></div>
+          <div id="emptyState" class="empty-state" hidden>
+            <div class="empty-state-icon">&#128196;</div>
+            <p class="empty-state-text">暂无试题</p>
+          </div>
+        </div>
+        </section>
+
+      <section id="viewBasket" class="view">
+        <div class="toolbar">
+          <span id="basketResultCount" class="result-count">试题篮 0 题</span>
+          <button type="button" class="btn btn-primary btn-sm" id="btnExportPaper">打印试卷</button>
+          <button type="button" class="btn btn-primary btn-sm" id="btnExportWord">下载 Word</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="btnClearBasket">清空试题篮</button>
+        </div>
+        <div id="basketList" class="question-list"></div>
+      </section>
+
+      <!-- 从 Word 粘贴视图 -->
+      <section id="viewWord" class="view">
+        <div class="word-paste-section">
+          <h2 class="word-paste-title">从 Word 粘贴试题</h2>
+          <p class="word-paste-hint">分别在「题目」和「答案」框内 <strong>Ctrl+V</strong> 粘贴，系统会保留图片与公式，可直接编辑后添加。</p>
+          <div class="word-paste-block">
+            <label class="word-paste-block-label">题目</label>
+            <div id="wordPasteZoneContent" class="word-paste-zone" contenteditable="true" data-placeholder="在此粘贴 Word 题目（Ctrl+V）…"></div>
+            <div id="wordPastePreviewContentWrap" class="word-paste-preview-wrap" hidden>
+              <div class="word-paste-preview-label">题目预览（可编辑）</div>
+              <div id="wordPastePreviewContent" class="word-paste-preview-content" contenteditable="true"></div>
+            </div>
+          </div>
+          <div class="word-paste-block">
+            <label class="word-paste-block-label">答案/解析</label>
+            <div id="wordPasteZoneAnswer" class="word-paste-zone" contenteditable="true" data-placeholder="在此粘贴 Word 答案（Ctrl+V）…"></div>
+            <div id="wordPastePreviewAnswerWrap" class="word-paste-preview-wrap" hidden>
+              <div class="word-paste-preview-label">答案预览（可编辑）</div>
+              <div id="wordPastePreviewAnswer" class="word-paste-preview-content" contenteditable="true"></div>
+            </div>
+          </div>
+          <div class="word-paste-meta">
+            <div class="knowledge-category-title wp-knowledge-title">知识点分类</div>
+            <div class="wp-meta-row wp-category-level">
+              <label class="wp-label">一级</label>
+              <select id="wpCategoryL1" class="wp-select"><option value="">请选择</option></select>
+            </div>
+            <div class="wp-meta-row wp-category-level">
+              <label class="wp-label">二级</label>
+              <select id="wpCategoryL2" class="wp-select"><option value="">请选择</option></select>
+            </div>
+            <div class="wp-meta-row wp-category-level">
+              <label class="wp-label">三级</label>
+              <select id="wpCategoryL3" class="wp-select"><option value="">请选择</option></select>
+            </div>
+            <div class="wp-meta-row wp-category-level">
+              <label class="wp-label">四级</label>
+              <select id="wpCategoryL4" class="wp-select"><option value="">请选择</option></select>
+            </div>
+            <div class="wp-meta-row">
+              <label class="wp-label">题型</label>
+              <select id="wpType" class="wp-select"><option value="">请选择</option></select>
+            </div>
+            <div class="wp-meta-row">
+              <label class="wp-label">难度</label>
+              <select id="wpDifficulty" class="wp-select"><option value="">请选择</option></select>
+            </div>
+            <div class="wp-meta-row">
+              <label class="wp-label">标签</label>
+              <input type="text" id="wpTags" class="wp-input" placeholder="多个标签用逗号分隔">
+            </div>
+            <div class="word-paste-actions">
+              <button type="button" class="btn btn-primary" id="wpAddToBank">添加到试题库</button>
+            </div>
+          </div>
+        </div>
+      </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- 添加/编辑试题 弹层 -->
+  <div id="modalOverlay" class="modal-overlay" hidden>
+    <div class="modal">
+      <div class="modal-head">
+        <h2 id="modalTitle">添加试题</h2>
+        <button type="button" class="modal-close" id="modalClose" aria-label="关闭">&times;</button>
+      </div>
+      <form id="questionForm" class="modal-form">
+        <input type="hidden" id="editId" value="">
+        <div class="form-row form-knowledge-block">
+          <span class="form-knowledge-title">知识点分类</span>
+          <div class="form-group form-knowledge-level"><label>一级</label><select id="qCategoryL1" class="form-select"><option value="">请选择</option></select></div>
+          <div class="form-group form-knowledge-level"><label>二级</label><select id="qCategoryL2" class="form-select"><option value="">请选择</option></select></div>
+          <div class="form-group form-knowledge-level"><label>三级</label><select id="qCategoryL3" class="form-select"><option value="">请选择</option></select></div>
+          <div class="form-group form-knowledge-level"><label>四级</label><select id="qCategoryL4" class="form-select"><option value="">请选择</option></select></div>
+        </div>
+        <div class="form-row">
+          <div class="form-group"><label>题型</label><select id="qType" class="form-select"><option value="">请选择</option></select></div>
+          <div class="form-group"><label>难度</label><select id="qDifficulty" class="form-select"><option value="">请选择</option></select></div>
+        </div>
+        <div class="form-group">
+          <label>标签</label>
+          <input type="text" id="qTags" class="form-input" placeholder="多个标签用逗号分隔，便于检索">
+        </div>
+        <div class="form-group" id="qContentWrap">
+          <div class="form-group-label-row">
+            <label>题干</label>
+            <span class="form-hint">支持 LaTeX、粘贴带图或 AI 生成内容</span>
+            <button type="button" class="btn-formula-trigger btn btn-secondary btn-sm" data-target="content" title="插入公式">插入公式</button>
+            <button type="button" class="btn-insert-image btn btn-secondary btn-sm" data-target="content" title="插入图片">插入图片</button>
+          </div>
+          <div id="qContentHtml" class="modal-content-html modal-content-html-editor" contenteditable="true" data-placeholder="在此输入题干，可粘贴 LaTeX、带图或 AI 生成内容（长公式可横向滚动）"></div>
+        </div>
+        <div class="form-group" id="qAnswerWrap">
+          <div class="form-group-label-row">
+            <label>答案/解析</label>
+            <span class="form-hint">与题干相同：支持 LaTeX、粘贴带图或 AI 生成内容，可插入公式、插入图片</span>
+            <button type="button" class="btn-formula-trigger btn btn-secondary btn-sm" data-target="answer" title="插入公式">插入公式</button>
+            <button type="button" class="btn-insert-image btn btn-secondary btn-sm" data-target="answer" title="在光标处插入图片">插入图片</button>
+          </div>
+          <div id="qAnswerHtml" class="modal-content-html modal-content-html-editor modal-content-html-sm" contenteditable="true" data-placeholder="在此输入答案/解析，可粘贴 LaTeX、带图或 AI 生成内容（长公式可横向滚动）"></div>
+        </div>
+
+        <div id="formulaEditorPopover" class="formula-editor-popover" hidden>
+          <div class="formula-popover-head">
+            <span class="formula-popover-title">公式编辑器</span>
+            <button type="button" class="formula-popover-close" id="formulaPopoverClose" aria-label="关闭">&times;</button>
+          </div>
+          <div class="formula-popover-body">
+            <div class="formula-mode-row">
+              <span class="formula-input-label">公式类型</span>
+              <label class="formula-mode-option"><input type="radio" name="formulaDisplayMode" value="inline" checked> 行内</label>
+              <label class="formula-mode-option"><input type="radio" name="formulaDisplayMode" value="block"> 独立一行</label>
+            </div>
+            <p class="formula-editor-hint">选择「行内」插入在文字中，选择「独立一行」插入居中块公式。点击下方符号可插入到光标处。</p>
+            <div class="formula-input-row">
+              <div class="formula-input-wrap">
+                <label class="formula-input-label">LaTeX（支持多行）</label>
+                <textarea id="formulaLatex" class="formula-latex-input" rows="3" placeholder="如 \frac{1}{2}、\omega_0，或粘贴整段公式"></textarea>
+              </div>
+              <div class="formula-preview-wrap">
+                <label class="formula-input-label">预览</label>
+                <div id="formulaPreview" class="formula-preview">输入后显示</div>
+              </div>
+            </div>
+            <div class="formula-insert-btns">
+              <button type="button" class="btn btn-primary btn-sm" id="formulaInsertContent">插入到题干</button>
+              <button type="button" class="btn btn-primary btn-sm" id="formulaInsertAnswer">插入到答案</button>
+              <label class="formula-insert-close-wrap"><input type="checkbox" id="formulaInsertThenClose" checked> 插入后关闭</label>
+            </div>
+            <details class="formula-details formula-ocr-details" open>
+              <summary class="formula-category">公式截图插入为图片</summary>
+              <div class="formula-ocr-block">
+                <p class="formula-ocr-hint">粘贴或拖入公式截图（Ctrl+V），将作为图片插入到光标处。选「行内」与文字同行、高度一致；选「独立一行」居中单独显示。</p>
+                <div id="formulaOcrZone" class="formula-ocr-zone" data-placeholder="在此按 Ctrl+V 粘贴公式截图或拖入图片">
+                  <div id="formulaOcrPreview" class="formula-ocr-preview" hidden title="点击可调整插入比例"></div>
+                </div>
+                <p class="formula-ocr-scale-hint">当前插入比例：<span id="formulaOcrScaleDisplay">100%</span>，点击上方预览图可放大/缩小并应用为插入比例。</p>
+                <div class="formula-ocr-insert-mode">
+                  <span class="formula-ocr-mode-label">插入方式</span>
+                  <label class="formula-ocr-mode-opt"><input type="radio" name="formulaOcrInsertMode" value="inline" checked> 行内</label>
+                  <label class="formula-ocr-mode-opt"><input type="radio" name="formulaOcrInsertMode" value="block"> 独立一行</label>
+                </div>
+                <div class="formula-ocr-actions">
+                  <button type="button" class="btn btn-primary btn-sm formula-ocr-insert-btn" id="formulaOcrInsertContent" disabled>插入到题干</button>
+                  <button type="button" class="btn btn-primary btn-sm formula-ocr-insert-btn" id="formulaOcrInsertAnswer" disabled>插入到答案</button>
+                  <button type="button" class="btn btn-secondary btn-sm" id="formulaOcrClear">清除图片</button>
+                </div>
+              </div>
+            </details>
+            <details class="formula-details" open>
+              <summary class="formula-category">高中物理常用公式</summary>
+              <div class="formula-quick-row formula-templates">
+                <button type="button" class="formula-sym formula-tpl" data-insert="F = ma">F=ma</button>
+                <button type="button" class="formula-sym formula-tpl" data-insert="E = mc^2">E=mc²</button>
+                <button type="button" class="formula-sym formula-tpl" data-insert="v = \\omega r">v=ωr</button>
+                <button type="button" class="formula-sym formula-tpl" data-insert="a = \\frac{\\Delta v}{\\Delta t}">a=Δv/Δt</button>
+                <button type="button" class="formula-sym formula-tpl" data-insert="F = qvB">F=qvB</button>
+                <button type="button" class="formula-sym formula-tpl" data-insert="F = G \\frac{m_1 m_2}{r^2}">万有引力</button>
+                <button type="button" class="formula-sym formula-tpl" data-insert="v = \\frac{s}{t}">v=s/t</button>
+                <button type="button" class="formula-sym formula-tpl" data-insert="\\omega = \\frac{2\\pi}{T} = 2\\pi f">ω=2π/T</button>
+                <button type="button" class="formula-sym formula-tpl" data-insert="x = v_0 t + \\frac{1}{2} a t^2">匀变速位移</button>
+                <button type="button" class="formula-sym formula-tpl" data-insert="v = v_0 + at">v=v₀+at</button>
+                <button type="button" class="formula-sym formula-tpl" data-insert="v^2 - v_0^2 = 2ax">v²-v₀²=2ax</button>
+                <button type="button" class="formula-sym formula-tpl" data-insert="\\bar{v} = \\frac{v_0 + v}{2}">平均速度</button>
+                <button type="button" class="formula-sym formula-tpl" data-insert="F = kx">胡克定律</button>
+                <button type="button" class="formula-sym formula-tpl" data-insert="f = \\mu F_N">滑动摩擦</button>
+                <button type="button" class="formula-sym formula-tpl" data-insert="F_\\text{向} = m \\frac{v^2}{r} = m \\omega^2 r">向心力</button>
+                <button type="button" class="formula-sym formula-tpl" data-insert="W = Fs \\cos \\theta">W=Fs cosθ</button>
+                <button type="button" class="formula-sym formula-tpl" data-insert="P = \\frac{W}{t} = Fv">P=W/t</button>
+                <button type="button" class="formula-sym formula-tpl" data-insert="E_k = \\frac{1}{2} m v^2">动能</button>
+                <button type="button" class="formula-sym formula-tpl" data-insert="E_p = mgh">重力势能</button>
+                <button type="button" class="formula-sym formula-tpl" data-insert="E_p = \\frac{1}{2} k x^2">弹性势能</button>
+                <button type="button" class="formula-sym formula-tpl" data-insert="\\Delta E_k = -\\Delta E_p">机械能守恒</button>
+                <button type="button" class="formula-sym formula-tpl" data-insert="I = \\frac{U}{R}">欧姆定律</button>
+                <button type="button" class="formula-sym formula-tpl" data-insert="R = \\rho \\frac{L}{S}">电阻率</button>
+                <button type="button" class="formula-sym formula-tpl" data-insert="P = UI = I^2 R = \\frac{U^2}{R}">电功率</button>
+                <button type="button" class="formula-sym formula-tpl" data-insert="Q = I^2 R t">焦耳定律</button>
+                <button type="button" class="formula-sym formula-tpl" data-insert="F = BIL">安培力</button>
+                <button type="button" class="formula-sym formula-tpl" data-insert="E = Blv">感应电动势</button>
+                <button type="button" class="formula-sym formula-tpl" data-insert="\\Phi = BS">磁通量</button>
+                <button type="button" class="formula-sym formula-tpl" data-insert="T = 2\\pi \\sqrt{\\frac{L}{g}}">单摆周期</button>
+                <button type="button" class="formula-sym formula-tpl" data-insert="T = 2\\pi \\sqrt{\\frac{m}{k}}">弹簧振子</button>
+                <button type="button" class="formula-sym formula-tpl" data-insert="v = f \\lambda">波速</button>
+                <button type="button" class="formula-sym formula-tpl" data-insert="pV = nRT">理想气体</button>
+                <button type="button" class="formula-sym formula-tpl" data-insert="\\Delta U = Q + W">热力学第一定律</button>
+              </div>
+            </details>
+            <details class="formula-details" open>
+              <summary class="formula-category">希腊字母</summary>
+              <div class="formula-quick-row">
+                <button type="button" class="formula-sym" data-insert="\\alpha">α</button>
+                <button type="button" class="formula-sym" data-insert="\\beta">β</button>
+                <button type="button" class="formula-sym" data-insert="\\gamma">γ</button>
+                <button type="button" class="formula-sym" data-insert="\\delta">δ</button>
+                <button type="button" class="formula-sym" data-insert="\\epsilon">ε</button>
+                <button type="button" class="formula-sym" data-insert="\\theta">θ</button>
+                <button type="button" class="formula-sym" data-insert="\\lambda">λ</button>
+                <button type="button" class="formula-sym" data-insert="\\mu">μ</button>
+                <button type="button" class="formula-sym" data-insert="\\pi">π</button>
+                <button type="button" class="formula-sym" data-insert="\\sigma">σ</button>
+                <button type="button" class="formula-sym" data-insert="\\omega">ω</button>
+                <button type="button" class="formula-sym" data-insert="\\Omega">Ω</button>
+                <button type="button" class="formula-sym" data-insert="\\Delta">Δ</button>
+                <button type="button" class="formula-sym" data-insert="\\nabla">∇</button>
+                <button type="button" class="formula-sym" data-insert="\\phi">φ</button>
+                <button type="button" class="formula-sym" data-insert="\\tau">τ</button>
+                <button type="button" class="formula-sym" data-insert="\\rho">ρ</button>
+                <button type="button" class="formula-sym" data-insert="\\nu">ν</button>
+                <button type="button" class="formula-sym" data-insert="\\eta">η</button>
+                <button type="button" class="formula-sym" data-insert="\\hbar">ℏ</button>
+              </div>
+            </details>
+            <details class="formula-details">
+              <summary class="formula-category">运算与关系</summary>
+              <div class="formula-quick-row">
+                <button type="button" class="formula-sym" data-insert="\\times">×</button>
+                <button type="button" class="formula-sym" data-insert="\\div">÷</button>
+                <button type="button" class="formula-sym" data-insert="\\pm">±</button>
+                <button type="button" class="formula-sym" data-insert="\\mp">∓</button>
+                <button type="button" class="formula-sym" data-insert="\\cdot">·</button>
+                <button type="button" class="formula-sym" data-insert="\\leq">≤</button>
+                <button type="button" class="formula-sym" data-insert="\\geq">≥</button>
+                <button type="button" class="formula-sym" data-insert="\\neq">≠</button>
+                <button type="button" class="formula-sym" data-insert="\\approx">≈</button>
+                <button type="button" class="formula-sym" data-insert="\\equiv">≡</button>
+                <button type="button" class="formula-sym" data-insert="\\infty">∞</button>
+                <button type="button" class="formula-sym" data-insert="\\partial">∂</button>
+                <button type="button" class="formula-sym" data-insert="\\circ">°</button>
+              </div>
+            </details>
+            <details class="formula-details">
+              <summary class="formula-category">分数·根号·上下标</summary>
+              <div class="formula-quick-row">
+                <button type="button" class="formula-sym" data-insert="\\frac{a}{b}">分数</button>
+                <button type="button" class="formula-sym" data-insert="\\sqrt{x}">根号</button>
+                <button type="button" class="formula-sym" data-insert="x^{2}">上标</button>
+                <button type="button" class="formula-sym" data-insert="x_{1}">下标</button>
+                <button type="button" class="formula-sym" data-insert="\\vec{F}">向量</button>
+                <button type="button" class="formula-sym" data-insert="\\overline{AB}">上划线</button>
+                <button type="button" class="formula-sym" data-insert="\\underline{x}">下划线</button>
+              </div>
+            </details>
+            <details class="formula-details">
+              <summary class="formula-category">求和·积分·极限</summary>
+              <div class="formula-quick-row">
+                <button type="button" class="formula-sym" data-insert="\\sum_{i=1}^{n}">求和</button>
+                <button type="button" class="formula-sym" data-insert="\\prod_{i=1}^{n}">求积</button>
+                <button type="button" class="formula-sym" data-insert="\\int_{a}^{b}">积分</button>
+                <button type="button" class="formula-sym" data-insert="\\iint">二重积分</button>
+                <button type="button" class="formula-sym" data-insert="\\lim_{n \\to \\infty}">极限</button>
+              </div>
+            </details>
+            <details class="formula-details">
+              <summary class="formula-category">括号与矩阵</summary>
+              <div class="formula-quick-row">
+                <button type="button" class="formula-sym" data-insert="\\left( x \\right)">圆括号</button>
+                <button type="button" class="formula-sym" data-insert="\\left[ x \\right]">方括号</button>
+                <button type="button" class="formula-sym" data-insert="\\left\\{ x \\right\\}">花括号</button>
+                <button type="button" class="formula-sym" data-insert="\\begin{pmatrix} a \\\\ b \\end{pmatrix}">列向量</button>
+              </div>
+            </details>
+            <details class="formula-details">
+              <summary class="formula-category">三角函数与常用函数</summary>
+              <div class="formula-quick-row">
+                <button type="button" class="formula-sym" data-insert="\\sin">sin</button>
+                <button type="button" class="formula-sym" data-insert="\\cos">cos</button>
+                <button type="button" class="formula-sym" data-insert="\\tan">tan</button>
+                <button type="button" class="formula-sym" data-insert="\\log">log</button>
+                <button type="button" class="formula-sym" data-insert="\\ln">ln</button>
+                <button type="button" class="formula-sym" data-insert="\\exp">exp</button>
+              </div>
+            </details>
+          </div>
+        </div>
+
+        <div id="insertImagePopover" class="insert-image-popover" hidden>
+          <div class="formula-popover-head">
+            <span class="formula-popover-title">插入图片</span>
+            <button type="button" class="formula-popover-close" id="insertImagePopoverClose" aria-label="关闭">&times;</button>
+          </div>
+          <div class="insert-image-body">
+            <p class="insert-image-hint">请在此处按 <kbd>Ctrl+V</kbd> 粘贴图片，图片将插入到题干或答案中。</p>
+            <div id="insertImagePasteZone" class="insert-image-paste-zone" contenteditable="true" data-placeholder="点击后按 Ctrl+V 粘贴图片"></div>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" id="btnCancel">取消</button>
+          <button type="submit" class="btn btn-primary">保存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 管理知识点分类弹层 -->
+  <div id="categoryManageOverlay" class="modal-overlay" hidden>
+    <div class="modal modal-sm">
+      <div class="modal-head">
+        <h2>管理知识点分类</h2>
+        <button type="button" class="modal-close" id="categoryManageClose" aria-label="关闭">&times;</button>
+      </div>
+      <div class="modal-body">
+        <p class="category-manage-hint">以下为自定义知识点分类，可删除。删除后仅移出列表，不会修改已使用该分类的题目。</p>
+        <div id="categoryManageList" class="category-manage-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 公式图片点击放大/缩小查看 -->
+  <div id="formulaImageZoomOverlay" class="formula-zoom-overlay" hidden>
+    <div class="formula-zoom-backdrop" id="formulaZoomBackdrop"></div>
+    <div class="formula-zoom-box">
+      <div class="formula-zoom-image-wrap">
+        <img id="formulaZoomImage" class="formula-zoom-image" alt="公式" src="">
+      </div>
+      <div class="formula-zoom-toolbar">
+        <button type="button" class="btn btn-sm formula-zoom-out" id="formulaZoomOut" title="缩小">− 缩小</button>
+        <span class="formula-zoom-scale" id="formulaZoomScale">100%</span>
+        <button type="button" class="btn btn-sm formula-zoom-in" id="formulaZoomIn" title="放大">+ 放大</button>
+        <button type="button" class="btn btn-sm btn-primary formula-zoom-close" id="formulaZoomClose">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" aria-live="polite"></div>
+
+  <script src="data/questions.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/basket.js"></script>
+  <script src="js/word-paste.js"></script>
+  <script src="js/formula.js"></script>
+  <script src="js/formula-to-image.js"></script>
+  <script src="js/copy-wechat.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
