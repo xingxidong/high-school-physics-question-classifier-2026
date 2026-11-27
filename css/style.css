@@ -1404,6 +1404,25 @@ body {
 
 .word-paste-actions { margin-left: auto; margin-top: 12px; }
 
+/* 保存失败时保留下载入口 */
+.save-recovery:not([hidden]) {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  max-width: calc(100vw - 32px);
+  width: max-content;
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  color: #fff;
+  background: #1e293b;
+  border-radius: 8px;
+  z-index: 10000;
+}
+
 /* Toast */
 .toast {
   position: fixed;

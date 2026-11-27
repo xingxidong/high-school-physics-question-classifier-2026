@@ -54,6 +54,10 @@
   var formulaInsertAnswer = document.getElementById('formulaInsertAnswer');
   var formulaInsertThenClose = document.getElementById('formulaInsertThenClose');
   var toastEl = document.getElementById('toast');
+  var saveRecovery = document.getElementById('saveRecovery');
+  var saveRecoveryText = document.getElementById('saveRecoveryText');
+  var bankOperationInProgress = false;
+  var unsavedQuestions = null;
   var modalOverlay = document.getElementById('modalOverlay');
   var modalTitle = document.getElementById('modalTitle');
   var modalClose = document.getElementById('modalClose');
@@ -209,22 +213,64 @@
     return (typeof window.QUESTION_LIST !== 'undefined' && Array.isArray(window.QUESTION_LIST)) ? window.QUESTION_LIST.slice() : [];
   }
 
-  /** 保存：更新内存列表；若有本地文件句柄则写入该文件，否则写 localStorage */
-  function saveList(list) {
-    window.__questionList = list;
-    if (window.__dataFileHandle) {
-      window.__dataFileHandle.createWritable().then(function (writable) {
-        return writable.write(JSON.stringify(list, null, 2)).then(function () { return writable.close(); });
-      }).then(function () {
-        if (dataFileStatus) dataFileStatus.textContent = '已保存到本地文件';
-      }).catch(function () {
-        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(list)); } catch (e) {}
-        if (dataFileStatus) dataFileStatus.textContent = '写入文件失败，已存浏览器';
-      });
-    } else {
-      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(list)); } catch (e) {}
-      if (dataFileStatus) dataFileStatus.textContent = '';
+  async function runBankOperation(operation, failureMessage) {
+    if (bankOperationInProgress) {
+      showToast('正在处理题库，请稍后再试。');
+      return false;
     }
+    bankOperationInProgress = true;
+    try {
+      await operation();
+      return true;
+    } catch (error) {
+      showToast(error && error.name === 'AbortError' ? '已取消' : failureMessage);
+      return false;
+    } finally {
+      bankOperationInProgress = false;
+    }
+  }
+
+  async function writeQuestionFile(handle, list) {
+    var writable = await handle.createWritable();
+    try {
+      await writable.write(JSON.stringify(list, null, 2));
+      await writable.close();
+    } catch (error) {
+      try { await writable.abort(); } catch (_) {}
+      throw error;
+    }
+  }
+
+  function clearSaveRecovery() {
+    unsavedQuestions = null;
+    saveRecovery.hidden = true;
+  }
+
+  function saveList(list) {
+    return runBankOperation(async function () {
+      var handle = window.__dataFileHandle;
+      try {
+        if (handle) {
+          await writeQuestionFile(handle, list);
+        } else {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+        }
+      } catch (error) {
+        unsavedQuestions = list;
+        saveRecoveryText.textContent = handle
+          ? '写入题库文件失败，原题库仍在。可以重试或下载本次修改。'
+          : error && error.name === 'QuotaExceededError'
+            ? '浏览器存储已满，题库未更新。请下载本次修改。'
+            : '无法写入浏览器存储，题库未更新。可以重试或下载本次修改。';
+        saveRecovery.hidden = false;
+        throw error;
+      }
+      if (handle || Array.isArray(window.__questionList)) {
+        window.__questionList = list;
+      }
+      clearSaveRecovery();
+      updateDataFileStatus();
+    }, '保存失败。');
   }
 
   function updateDataFileStatus() {
@@ -467,6 +513,7 @@
   }
 
   function openModal(question) {
+    if (bankOperationInProgress) return;
     modalTitle.textContent = question ? '编辑试题' : '添加试题';
     editIdEl.value = question ? (question.id || '') : '';
     var qL1 = question ? getCategoryL1(question) : '';
@@ -500,7 +547,7 @@
   }
 
   function closeModal() {
-    modalOverlay.hidden = true;
+    if (!bankOperationInProgress) modalOverlay.hidden = true;
   }
 
   function renderQuestion(q, index, opts) {
@@ -564,11 +611,10 @@
         });
       }
       if (btnDelete) {
-        btnDelete.addEventListener('click', function () {
+        btnDelete.addEventListener('click', async function () {
           if (!confirm('确定删除本题？')) return;
-          var list = getList();
-          list.splice(idx, 1);
-          saveList(list);
+          var list = getList().filter(function (item) { return (item.id || '') !== id; });
+          if (!await saveList(list)) return;
           refreshList();
           if (typeof Basket !== 'undefined') Basket.removeFromBasket(id);
           refreshBasketCount();
@@ -639,13 +685,14 @@
     return parts.join('');
   }
 
-  form.addEventListener('submit', function (e) {
+  form.addEventListener('submit', async function (e) {
     e.preventDefault();
+    if (bankOperationInProgress) return;
     var id = editIdEl.value.trim();
     var content = qContentHtml ? sanitizeHtmlForDisplay(qContentHtml.innerHTML).trim() : '';
     var answer = qAnswerHtml ? sanitizeHtmlForDisplay(qAnswerHtml.innerHTML).trim() : '';
     if (!content) { showToast('请填写题干'); return; }
-    var list = getList();
+    var list = getList().slice();
     var c1 = (qCategoryL1 && qCategoryL1.value.trim()) || '';
     var c2 = (qCategoryL2 && qCategoryL2.value.trim()) || '';
     var c3 = (qCategoryL3 && qCategoryL3.value.trim()) || '';
@@ -671,12 +718,14 @@
     var idx = list.findIndex(function (q) { return (q.id || '') === id; });
     if (idx >= 0) {
       list[idx] = item;
-      showToast('已更新');
     } else {
       list.push(item);
-      showToast('已添加');
     }
-    saveList(list);
+    form.inert = true;
+    var saved = await saveList(list);
+    form.inert = false;
+    if (!saved) return;
+    showToast(idx >= 0 ? '已更新' : '已添加');
     closeModal();
     refreshList();
   });
@@ -1364,14 +1413,13 @@
     });
   }
   if (btnBatchDelete) {
-    btnBatchDelete.addEventListener('click', function () {
+    btnBatchDelete.addEventListener('click', async function () {
       var ids = [];
       questionList.querySelectorAll('.card-checkbox:checked').forEach(function (cb) { ids.push(cb.getAttribute('data-id')); });
       if (ids.length === 0) { showToast('请先勾选要删除的题目'); return; }
       if (!confirm('确定删除已选中的 ' + ids.length + ' 道题目？此操作不可恢复。')) return;
-      var list = getList();
-      list = list.filter(function (q) { return ids.indexOf(q.id || '') === -1; });
-      saveList(list);
+      var list = getList().filter(function (q) { return ids.indexOf(q.id || '') === -1; });
+      if (!await saveList(list)) return;
       ids.forEach(function (id) { if (typeof Basket !== 'undefined') Basket.removeFromBasket(id); });
       refreshList();
       refreshBasketCount();
@@ -1452,11 +1500,12 @@
   bindWordPasteZone(wordPasteZoneAnswer, wordPastePreviewAnswerWrap, wordPastePreviewAnswer);
 
   if (wpAddToBank) {
-    wpAddToBank.addEventListener('click', function () {
+    wpAddToBank.addEventListener('click', async function () {
+      if (bankOperationInProgress) return;
       var content = wordPastePreviewContent ? sanitizeHtmlForDisplay(wordPastePreviewContent.innerHTML).trim() : '';
       if (!content) { showToast('请先粘贴题目'); return; }
       var answer = wordPastePreviewAnswer ? sanitizeHtmlForDisplay(wordPastePreviewAnswer.innerHTML).trim() : '';
-      var list = getList();
+      var list = getList().slice();
       var w1 = (wpCategoryL1 && wpCategoryL1.value) ? wpCategoryL1.value.trim() : '';
       var w2 = (wpCategoryL2 && wpCategoryL2.value) ? wpCategoryL2.value.trim() : '';
       var w3 = (wpCategoryL3 && wpCategoryL3.value) ? wpCategoryL3.value.trim() : '';
@@ -1480,7 +1529,10 @@
         answerMode: answer ? 'html' : undefined
       };
       list.push(item);
-      saveList(list);
+      viewWord.inert = true;
+      var saved = await saveList(list);
+      viewWord.inert = false;
+      if (!saved) return;
       refreshList();
       showToast('已添加到试题库');
       wordPastePreviewContent.innerHTML = '';
@@ -1490,36 +1542,28 @@
     });
   }
 
+  async function loadQuestionFile(file, handle) {
+    var list = JSON.parse(await file.text());
+    if (!Array.isArray(list)) throw new Error('不是有效的题目列表');
+    window.__questionList = list;
+    window.__dataFileHandle = handle;
+    refreshList();
+    refreshBasketCount();
+    updateDataFileStatus();
+    return list.length;
+  }
+
   function openDataFileWithHandle() {
     if (typeof window.showOpenFilePicker === 'undefined') {
       showToast('当前浏览器不支持，请用「导入 JSON」');
       return;
     }
-    window.showOpenFilePicker({ types: [{ description: 'JSON', accept: { 'application/json': ['.json'] } }], multiple: false })
-      .then(function (handles) {
-        window.__dataFileHandle = handles[0];
-        return handles[0].getFile();
-      })
-      .then(function (file) {
-        return new Promise(function (resolve, reject) {
-          var fr = new FileReader();
-          fr.onload = function () { resolve(fr.result); };
-          fr.onerror = reject;
-          fr.readAsText(file, 'UTF-8');
-        });
-      })
-      .then(function (text) {
-        var list = JSON.parse(text);
-        if (!Array.isArray(list)) throw new Error('不是有效的题目列表');
-        window.__questionList = list;
-        refreshList();
-        refreshBasketCount();
-        updateDataFileStatus();
-        showToast('已从文件加载 ' + list.length + ' 题，后续保存将写入该文件');
-      })
-      .catch(function (e) {
-        showToast(e && e.name === 'AbortError' ? '已取消' : '打开失败');
-      });
+    runBankOperation(async function () {
+      var handles = await window.showOpenFilePicker({ types: [{ description: 'JSON', accept: { 'application/json': ['.json'] } }], multiple: false });
+      var file = await handles[0].getFile();
+      var count = await loadQuestionFile(file, handles[0]);
+      showToast('已从文件加载 ' + count + ' 题，后续保存将写入该文件');
+    }, '打开失败，请选择有效的题库文件。');
   }
 
   function saveDataFileAs() {
@@ -1527,62 +1571,49 @@
       showToast('当前浏览器不支持，请用「导出 JSON」保存到电脑');
       return;
     }
-    var list = getList();
-    window.showSaveFilePicker({ suggestedName: 'questions.json', types: [{ description: 'JSON', accept: { 'application/json': ['.json'] } }] })
-      .then(function (handle) {
-        window.__dataFileHandle = handle;
-        return handle.createWritable();
-      })
-      .then(function (writable) {
-        return writable.write(JSON.stringify(list, null, 2)).then(function () { return writable.close(); });
-      })
-      .then(function () {
-        window.__questionList = list;
-        updateDataFileStatus();
-        showToast('已另存为本地文件');
-      })
-      .catch(function (e) {
-        showToast(e && e.name === 'AbortError' ? '已取消' : '保存失败');
-      });
+    runBankOperation(async function () {
+      var list = getList();
+      var handle = await window.showSaveFilePicker({ suggestedName: 'questions.json', types: [{ description: 'JSON', accept: { 'application/json': ['.json'] } }] });
+      await writeQuestionFile(handle, list);
+      window.__dataFileHandle = handle;
+      window.__questionList = list;
+      updateDataFileStatus();
+      showToast('已另存为本地文件');
+    }, '另存失败，仍在使用原来的题库。');
   }
 
-  function exportDataFile() {
-    var list = getList();
+  function downloadQuestionList(list, filename) {
     var blob = new Blob([JSON.stringify(list, null, 2)], { type: 'application/json' });
     var a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = 'questions.json';
+    a.download = filename;
     a.click();
     URL.revokeObjectURL(a.href);
+  }
+
+  function exportDataFile() {
+    downloadQuestionList(getList(), 'questions.json');
     showToast('已导出 questions.json');
   }
 
+  document.getElementById('downloadUnsavedQuestions').addEventListener('click', function () {
+    if (unsavedQuestions) downloadQuestionList(unsavedQuestions, 'questions-unsaved.json');
+  });
+  document.getElementById('closeSaveRecovery').addEventListener('click', clearSaveRecovery);
+
   function importDataFile() {
-    if (!inputImportFile) return;
-    inputImportFile.click();
+    if (inputImportFile) inputImportFile.click();
   }
 
   if (inputImportFile) {
     inputImportFile.addEventListener('change', function () {
       var file = inputImportFile.files && inputImportFile.files[0];
+      inputImportFile.value = '';
       if (!file) return;
-      var fr = new FileReader();
-      fr.onload = function () {
-        try {
-          var list = JSON.parse(fr.result);
-          if (!Array.isArray(list)) throw new Error('不是有效的题目列表');
-          window.__questionList = list;
-          window.__dataFileHandle = null;
-          refreshList();
-          refreshBasketCount();
-          updateDataFileStatus();
-          showToast('已导入 ' + list.length + ' 题（保存将写入浏览器，若需写入文件请用「另存为」）');
-        } catch (e) {
-          showToast('文件格式错误');
-        }
-        inputImportFile.value = '';
-      };
-      fr.readAsText(file, 'UTF-8');
+      runBankOperation(async function () {
+        var count = await loadQuestionFile(file, null);
+        showToast('已导入 ' + count + ' 题（保存将写入浏览器，若需写入文件请用「另存为」）');
+      }, '文件格式错误。');
     });
   }
 
